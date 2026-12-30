@@ -1,42 +1,26 @@
-// Tempo: cronômetros por categoria. Local-first: tudo funciona offline.
-// Cada mudança vai para uma fila (outbox) guardada no aparelho.
-// A sincronização com o banco é feita por sync.js, quando configurado.
-
-import { sincronizar, configurado } from './sync.js';
+// Tempo: cronômetros por categoria, com relatórios.
+// Funciona só neste aparelho até você entrar com Google; depois sincroniza com a sua conta.
 
 const KEY_ESTADO = 'tempo-v2';
-const KEY_FILA = 'tempo-fila-v1';
 const PADRAO = ['Exercício físico','Cuidados com a casa','Instrumento','Sono','Higiene pessoal','Alimentação','Concurso','12tons','Contingências e descanso'];
 
 let cats = [];
 let sess = [];    // {id, c, s, e}
 let run = {};     // chave -> {c, s}
-let fila = [];    // operações pendentes de envio
 let periodo = 1;
+let S = null;     // módulo sync.js, se carregar
+let logado = false;
 
-// ---------- persistência ----------
-function lerJSON(chave, padrao){
-  try{
-    const v = JSON.parse(localStorage.getItem(chave));
-    return v ?? padrao;
-  }catch(e){ return padrao; }
-}
-function salvarJSON(chave, valor){
-  try{ localStorage.setItem(chave, JSON.stringify(valor)); }catch(e){}
-}
+// ---------- persistência local (cache para abrir rápido e funcionar sem internet) ----------
 function carregar(){
-  const e = lerJSON(KEY_ESTADO, null);
-  if(e){ cats = e.cats || PADRAO.slice(); sess = e.sess || []; run = e.run || {}; }
-  else { cats = PADRAO.slice(); }
-  fila = lerJSON(KEY_FILA, []);
+  try{
+    const e = JSON.parse(localStorage.getItem(KEY_ESTADO));
+    if(e){ cats = e.cats || PADRAO.slice(); sess = e.sess || []; run = e.run || {}; return; }
+  }catch(err){}
+  cats = PADRAO.slice();
 }
 function salvarEstado(){
-  salvarJSON(KEY_ESTADO, { cats, sess, run });
-}
-function enfileirar(op){
-  fila.push({ ...op, t: Date.now() });
-  salvarJSON(KEY_FILA, fila);
-  atualizarStatus();
+  try{ localStorage.setItem(KEY_ESTADO, JSON.stringify({ cats, sess, run })); }catch(e){}
 }
 
 // ---------- utilidades ----------
@@ -73,44 +57,62 @@ function alternar(cat){
     const reg = { id: novoId(), c: cat, s: run[k].s, e: agora };
     sess.push(reg);
     delete run[k];
-    enfileirar({ tipo: 'registro', dado: reg });
-    enfileirar({ tipo: 'fimTimer', chave: k });
+    S?.apagarTimer(k);
+    S?.gravarSessao(reg);
   } else {
     run[k] = { c: cat, s: agora };
-    enfileirar({ tipo: 'inicioTimer', chave: k, dado: run[k] });
+    S?.gravarTimer(k, run[k]);
   }
   salvarEstado(); render();
 }
 function removerCategoria(cat){
   if(run[chave(cat)]) alternar(cat);
   cats = cats.filter(c => c !== cat);
-  salvarEstado(); enfileirar({ tipo: 'categorias', dado: cats }); render();
+  salvarEstado(); S?.gravarConfig(cats); render();
 }
 function adicionarCategoria(nome){
   if(!nome || cats.includes(nome)) return;
   cats.push(nome);
-  salvarEstado(); enfileirar({ tipo: 'categorias', dado: cats }); render();
+  salvarEstado(); S?.gravarConfig(cats); render();
 }
 function apagarRegistro(id){
   sess = sess.filter(x => x.id !== id);
-  salvarEstado(); enfileirar({ tipo: 'apagarRegistro', id }); render();
+  salvarEstado(); S?.apagarSessao(id); render();
+}
+
+// Recebe dados da conta (quando o Firebase estiver ativo) e atualiza a tela.
+function aoDados(parcial){
+  if('cats' in parcial) cats = parcial.cats;
+  if('sess' in parcial) sess = parcial.sess;
+  if('run' in parcial) run = parcial.run;
+  salvarEstado(); render();
+}
+function aoUsuario(user){
+  logado = !!user;
+  if(logado && S){
+    // Registros feitos antes do login neste aparelho sobem para a conta.
+    S.subirLocais(sess, run);
+  }
+  atualizarStatus();
 }
 
 // ---------- tela ----------
 function atualizarStatus(){
   const el = document.getElementById('status');
-  if(!el) return;
-  const pendentes = fila.length;
-  const online = navigator.onLine;
-  if(!configurado){
-    el.hidden = false;
-    el.textContent = 'Salvo neste aparelho. Sincronização ainda não configurada.';
-    return;
+  const bEntrar = document.getElementById('entrar');
+  const bSair = document.getElementById('sair');
+  let texto;
+  if(!S){
+    texto = 'Sincronização indisponível agora. Os dados ficam neste aparelho.';
+  } else if(logado){
+    texto = 'Sincronizado com a sua conta Google.';
+  } else {
+    texto = 'Dados salvos neste aparelho. Entre com Google para sincronizar.';
   }
-  el.hidden = pendentes === 0 && online;
-  el.textContent = !online
-    ? 'Sem internet. ' + pendentes + ' alteração(ões) aguardando envio.'
-    : pendentes + ' alteração(ões) aguardando envio.';
+  el.textContent = texto;
+  el.hidden = false;
+  bEntrar.hidden = !S || logado;
+  bSair.hidden = !S || !logado;
 }
 
 function render(){
@@ -228,22 +230,23 @@ document.getElementById('addCat').onclick = () => {
 document.getElementById('nova').addEventListener('keydown', e => {
   if(e.key === 'Enter') document.getElementById('addCat').click();
 });
-window.addEventListener('online', () => { atualizarStatus(); sincronizar(fila, aplicarRemoto).then(restantes => { fila = restantes; salvarJSON(KEY_FILA, fila); atualizarStatus(); }); });
-window.addEventListener('offline', atualizarStatus);
-
-// Recebe do servidor o estado mais recente (quando a sincronização estiver ativa).
-function aplicarRemoto(estado){
-  if(estado.cats) cats = estado.cats;
-  if(estado.sess) sess = estado.sess;
-  if(estado.run) run = estado.run;
-  salvarEstado(); render();
-}
+document.getElementById('entrar').onclick = () => S?.entrar();
+document.getElementById('sair').onclick = () => S?.sair();
 
 // ---------- início ----------
 carregar();
 render();
 atualizarStatus();
 setInterval(render, 1000);
+
+try{
+  S = await import('./sync.js');
+  await S.iniciar({ catsAtuais: () => cats, aoDados, aoUsuario });
+}catch(e){
+  console.warn('Tempo: sincronização indisponível', e);
+  S = null;
+}
+atualizarStatus();
 
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').catch(() => {});

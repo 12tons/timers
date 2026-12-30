@@ -1,6 +1,6 @@
 // Service worker: deixa o app abrir e funcionar sem internet.
 // Ao mudar algum arquivo do app, aumente a versão do cache abaixo.
-const VERSAO = 'tempo-v1';
+const VERSAO = 'tempo-v2';
 const ARQUIVOS = [
   './',
   './index.html',
@@ -22,10 +22,16 @@ self.addEventListener('activate', e => {
   );
 });
 
+function deveCachear(url){
+  if(url.origin === self.location.origin) return true;
+  // SDK do Firebase, carregado pelo CDN do Google: também fica disponível offline.
+  return url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/');
+}
+
 self.addEventListener('fetch', e => {
   if(e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if(url.origin !== self.location.origin) return;
+  if(!deveCachear(url)) return;
   // Primeiro o cache (funciona sem internet); a rede atualiza em segundo plano.
   e.respondWith(
     caches.match(e.request).then(enc => {
