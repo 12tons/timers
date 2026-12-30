@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3b6e5a">
+<meta name="description" content="Cronômetros por categoria para registrar como você usa o seu tempo.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Tempo</title>
+<style>
+:root{--bg:#f7f6f3;--card:#fff;--ink:#22201c;--mut:#77726a;--line:#e4e1da;--acc:#3b6e5a;--run:#c4572e}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1a18;--card:#242320;--ink:#ecebe7;--mut:#9a958b;--line:#3a3833;--acc:#7fb9a1;--run:#e88a5f}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}
+h2{font-size:17px;margin:24px 0 8px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.card.run{border-color:var(--run);box-shadow:0 0 0 1px var(--run) inset}
+.name{font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:18px;padding:0 4px}
+.live{font-variant-numeric:tabular-nums;font-size:22px;font-weight:600;color:var(--run);min-height:28px}
+.today{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+button.go{margin-top:4px;padding:10px;border-radius:8px;border:0;background:var(--acc);color:#fff;font-size:15px;cursor:pointer}
+button.go.stop{background:var(--run)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text]{flex:1;min-width:180px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}
+.btn{padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:14px}
+.btn.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--card);border-radius:12px;overflow:hidden}
+td,th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.days{display:flex;align-items:flex-end;gap:6px;height:140px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:12px;color:var(--mut)}
+.day b{display:block;width:100%;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px}
+.day span{margin-top:4px;white-space:nowrap}
+.empty{color:var(--mut);font-size:14px;padding:8px 0}
+.list div{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px;font-variant-numeric:tabular-nums}
+.aviso{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Tempo</h1>
+  <p class="sub" id="hoje"></p>
+  <div class="aviso" id="status" hidden></div>
+
+  <h2>Agora</h2>
+  <div class="grid" id="cards"></div>
+
+  <h2>Nova categoria</h2>
+  <div class="row">
+    <input type="text" id="nova" placeholder="Ex.: Leitura" maxlength="40" enterkeyhint="done">
+    <button class="btn" id="addCat">Adicionar</button>
+  </div>
+
+  <h2>Relatório</h2>
+  <div class="row" id="periodos"></div>
+  <p class="sub" id="resumo"></p>
+  <table>
+    <thead><tr><th>Categoria</th><th class="n">Tempo</th><th class="n">Parte</th><th style="width:30%"></th></tr></thead>
+    <tbody id="tabela"></tbody>
+  </table>
+
+  <h2>Últimos 7 dias</h2>
+  <div class="days" id="dias"></div>
+
+  <h2>Registros de hoje</h2>
+  <div class="list" id="registros"></div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
